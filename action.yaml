@@ -9,6 +9,7 @@ inputs:
     description: 'Specifies if this action should checkout the code'
     required: false
     default: 'true'
+  
   # AWS
   aws_access_key_id:
     description: 'AWS access key ID'
@@ -29,8 +30,9 @@ inputs:
   aws_additional_tags:
     description: 'A JSON object of additional tags that will be included on created resources. Example: `{"key1": "value1", "key2": "value2"}`'
     required: false
+
   # Terraform options
-  tf_action:
+  tf_action: 
     description: 'Option to run Terraform apply / destroy option. Will run plan if nothing defined.'
     required: false
   tf_state_file_name:
@@ -45,13 +47,14 @@ inputs:
   tf_state_bucket_destroy:
     description: 'Force purge and deletion of S3 bucket defined if terraform destroy action succeded.'
     required: false
+
   # Site Settings
   aws_site_source_folder:
     description: 'Source folder for files to be published. Will ignore any hidden file. Defaults to root folder of the calling repo if nothing defined.'
     required: true
   aws_site_source_include_hidden:
     description: 'Include hidden files in the source folder. Defaults to `false`'
-    required: false
+    required: false 
   aws_site_root_object:
     description: 'Root object to be served as entry-point. Defaults to `index.html`'
     required: false
@@ -82,6 +85,7 @@ inputs:
   aws_site_cdn_max_ttl:
     description: 'Maximum TTL (in seconds) for CloudFront cache. Default is 31536000 (365 days).'
     required: false
+
   # AWS Route53 Domains and Certificates
   aws_r53_domain_name:
     description: 'Define the root domain name for the application. e.g. `bitovi.com`'
@@ -92,18 +96,20 @@ inputs:
     description: 'Deploy application to root domain. Will create root and www records. Default is `false`.'
     required: false
   aws_r53_cert_arn:
-    description: Define the certificate ARN to use for the application.'
+    description:  Define the certificate ARN to use for the application.'
     required: false
   aws_r53_create_root_cert:
     description: 'Generates and manage the root cert for the application. Default is `false`.'
     required: false
-  aws_r53_create_sub_cert:
+  aws_r53_create_sub_cert: 
     description: 'Generates and manage the sub-domain certificate for the application. Default is `false`.'
     required: false
+    
 outputs:
   public_url:
     description: "The URL of the generated app"
     value: ${{ steps.apply.outputs.public_url }}
+
 runs:
   using: 'composite'
   steps:
@@ -127,6 +133,7 @@ runs:
     - name: Checkout
       if: ${{ inputs.checkout == 'true' }}
       uses: chainguard-actions/actions-checkout@31bbccf724702f8a0dc7a3ed7db8fcca2066babc # v4
+
     - name: Configure AWS Credentials
       if: ${{ inputs.aws_access_key_id != '' }}
       uses: chainguard-actions/aws-actions-configure-aws-credentials@05c5161294fac31f72449e5671350b7bf823c91f # v4
@@ -135,6 +142,7 @@ runs:
         aws-secret-access-key: ${{ inputs.aws_secret_access_key }}
         aws-region: ${{ inputs.aws_default_region }}
         role-to-assume: ${{ inputs.aws_role_to_assume }}
+
     - name: Deploy
       id: deploy
       shell: bash
@@ -173,8 +181,10 @@ runs:
         echo "running scripts/generate_deploy.sh"
         $GITHUB_ACTION_PATH/scripts/generate_deploy.sh
         echo "::endgroup::"
+
     - name: Setup Terraform
       uses: chainguard-actions/hashicorp-setup-terraform@4308fe81059c21b22619f41b1f9f95f8da4232f5 # v3
+
     - name: Terraform Init
       id: init
       shell: bash
@@ -182,21 +192,24 @@ runs:
         echo "::group::Terraform Init"
         terraform -chdir=$GITHUB_ACTION_PATH/terraform_code init
         echo "::endgroup::"
+    
     - name: Terraform Validate
       id: validate
       shell: bash
-      run: |
+      run:  |
         echo "::group::Terraform Validate"
         terraform -chdir=$GITHUB_ACTION_PATH/terraform_code validate
         echo "::endgroup::"
+    
     - name: Terraform Plan
       if: ${{ success () && inputs.tf_action != 'destroy' }}
       id: plan
       shell: bash
-      run: |
+      run:  |
         echo "::group::Terraform Plan"
         terraform -chdir=$GITHUB_ACTION_PATH/terraform_code plan -input=false
         echo "::endgroup::"
+
     - name: Terraform Apply
       id: apply
       if: ${{ success() && inputs.tf_action == 'apply' }}
@@ -205,24 +218,29 @@ runs:
         echo "::group::Terraform Apply"
         terraform -chdir=$GITHUB_ACTION_PATH/terraform_code apply -auto-approve
         echo "::endgroup::"
-        terraform -chdir=$GITHUB_ACTION_PATH/terraform_code output | grep public_url | sed -e 's/ *= */=/g' -e 's/"//g' >> $GITHUB_OUTPUT
+        raw="$(terraform -chdir="$GITHUB_ACTION_PATH/terraform_code" output | grep public_url | sed -e 's/ *= */=/g' -e 's/"//g')"
+        safe="$(printf '%s' "$raw" | tr -d '\n\r')"
+        printf '%s\n' "$safe" >> "$GITHUB_OUTPUT"
+
     - name: Terraform Destroy
       if: ${{ success() && inputs.tf_action == 'destroy' }}
       shell: bash
-      run: |
+      run:  |
         echo "::group::Terraform Destroy"
         terraform -chdir=$GITHUB_ACTION_PATH/terraform_code destroy -auto-approve
         echo "::endgroup::"
+
     - name: Purge and delete tf-state bucket
       if: ${{ success() && inputs.tf_action == 'destroy' && inputs.tf_state_bucket_destroy == 'true' }}
       shell: bash
-      env:
+      env: 
         TF_STATE_BUCKET: ${{ inputs.tf_state_bucket }}
         AWS_RESOURCE_IDENTIFIER: ${{ inputs.aws_resource_identifier }}
-      run: |
+      run:  |
         echo "::group::Purge and delete tf-state bucket"
         $GITHUB_ACTION_PATH/scripts/destroy_tf_state_bucket.sh
         echo "::endgroup::"
+
     - name: Print result
       if: ${{ success() && steps.apply.outputs.public_url != '' }}
       shell: bash
@@ -231,25 +249,29 @@ runs:
       run: |
         echo "# It's published! :rocket:" >> $GITHUB_STEP_SUMMARY
         echo "$PUBLIC_URL" >> $GITHUB_STEP_SUMMARY
+
     - name: Print result
       if: ${{ success() && inputs.tf_action == 'destroy' && inputs.tf_state_bucket_destroy == 'true' }}
       shell: bash
       run: |
         echo "## Deploy Destroyed! :boom:" >> $GITHUB_STEP_SUMMARY
         echo "Infrastructure should be gone now!" >> $GITHUB_STEP_SUMMARY
+
     - name: Print result
       if: ${{ success() && inputs.tf_action == 'destroy' && inputs.tf_state_bucket_destroy != 'true' }}
       shell: bash
       run: |
         echo "## Deploy Destroyed! :boom:" >> $GITHUB_STEP_SUMMARY
         echo "Buckets and infrastructure should be gone now!" >> $GITHUB_STEP_SUMMARY
+ 
     - name: Print error result
-      if: ${{ failure() }}
+      if: ${{ failure() }} 
       shell: bash
       run: |
         echo "## Workflow failed to run :fire:" >> $GITHUB_STEP_SUMMARY
         echo "Please check the logs for possible errors." >> $GITHUB_STEP_SUMMARY
         echo "If you consider this is a bug in the Github Action, please submit an issue to our repo." >> $GITHUB_STEP_SUMMARY
+
     - name: Print footer
       if: ${{ success() && steps.apply.outputs.public_url != '' }}
       shell: bash
